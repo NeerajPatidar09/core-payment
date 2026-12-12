@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.stranger.payment.ledger.infrastructure.persistence.LedgerEntryEntity;
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerEntryType;
+import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerTransactionStatus;
 
 public interface LedgerEntryRepository
         extends JpaRepository<LedgerEntryEntity, Long> {
@@ -53,4 +54,54 @@ public interface LedgerEntryRepository
                 WHERE entry.ledgerTransaction.id = :transactionId
             """)
     long countEntriesByTransaction(@Param("transactionId") Long transactionId);
+
+    @Query("""
+                SELECT
+                    COALESCE(
+                        SUM(CASE WHEN e.entryType = :debit THEN e.amount ELSE 0 END),
+                        0
+                    ) AS totalDebit,
+                    COALESCE(
+                        SUM(CASE WHEN e.entryType = :credit THEN e.amount ELSE 0 END),
+                        0
+                    ) AS totalCredit
+                FROM LedgerEntryEntity e
+                WHERE e.account.id = :accountId
+                  AND e.transaction.status = :postedStatus
+            """)
+    AccountLedgerTotals calculatePostedTotals(
+            @Param("accountId") Long accountId,
+            @Param("debit") LedgerEntryType debit,
+            @Param("credit") LedgerEntryType credit,
+            @Param("postedStatus") LedgerTransactionStatus postedStatus);
+
+    @Query("""
+                SELECT
+                    COALESCE(
+                        SUM(CASE WHEN e.entryType = :debit THEN e.amount ELSE 0 END),
+                        0
+                    ) AS totalDebit,
+                    COALESCE(
+                        SUM(CASE WHEN e.entryType = :credit THEN e.amount ELSE 0 END),
+                        0
+                    ) AS totalCredit
+                FROM LedgerEntryEntity e
+                WHERE e.transaction.id = :transactionId
+            """)
+    AccountLedgerTotals calculateTransactionTotals(
+            @Param("transactionId") Long transactionId,
+            @Param("debit") LedgerEntryType debit,
+            @Param("credit") LedgerEntryType credit);
+
+    @Query("""
+                SELECT COUNT(e)
+                FROM LedgerEntryEntity e
+                WHERE e.account.id = :accountId
+                  AND e.transaction.status = :postedStatus
+                  AND e.currency <> :currency
+            """)
+    long countCurrencyMismatches(
+            @Param("accountId") Long accountId,
+            @Param("currency") String currency,
+            @Param("postedStatus") LedgerTransactionStatus postedStatus);
 }

@@ -12,29 +12,31 @@ import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerAccoun
 import jakarta.persistence.LockModeType;
 
 public interface LedgerAccountRepository extends JpaRepository<LedgerAccountEntity, Long> {
-    Optional<LedgerAccountEntity> findByLedgerAccountRef(String ledgerAccountRef);
+        Optional<LedgerAccountEntity> findByLedgerAccountRef(String ledgerAccountRef);
 
-    List<LedgerAccountEntity> findByOwnerRef(String ownerRef);
+        List<LedgerAccountEntity> findByOwnerRef(String ownerRef);
 
-    List<LedgerAccountEntity> findByOwnerRefAndStatus(String ownerRef, LedgerAccountStatus status);
+        List<LedgerAccountEntity> findByOwnerRefAndStatus(String ownerRef, LedgerAccountStatus status);
 
-    boolean existsByLedgerAccountRef(String ledgerAccountRef);
+        boolean existsByLedgerAccountRef(String ledgerAccountRef);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-                SELECT account
-                FROM LedgerAccountEntity account
-                WHERE account.id = :accountId
-            """)
-    Optional<LedgerAccountEntity> findByIdForUpdate(
-            @Param("accountId") Long accountId);
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("""
+                            SELECT account
+                            FROM LedgerAccountEntity account
+                            WHERE account.id = :accountId
+                        """)
+        Optional<LedgerAccountEntity> findByIdForUpdate(
+                        @Param("accountId") Long accountId);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-                SELECT account
-                FROM LedgerAccountEntity account
-                WHERE account.ledgerAccountRef = :accountRef
-            """)
-    Optional<LedgerAccountEntity> findByRefForUpdate(
-            @Param("accountRef") String accountRef);
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("""
+                            SELECT account
+                            FROM LedgerAccountEntity account
+                            WHERE account.ledgerAccountRef = :accountRef
+                        """)
+        Optional<LedgerAccountEntity> findByRefForUpdate(
+                        @Param("accountRef") String accountRef);
+
+        List<LedgerAccountEntity> findAll();
 }
