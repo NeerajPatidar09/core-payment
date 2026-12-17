@@ -157,17 +157,41 @@ public class LedgerReservationEntity {
         return reservation;
     }
 
-    public void consume() {
-        ensureActive();
-        this.status = LedgerReservationStatus.CONSUMED;
-        this.consumedAt = Instant.now();
-    }
+    // public void consume() {
+    //     ensureActive();
+    //     this.status = LedgerReservationStatus.CONSUMED;
+    //     this.consumedAt = Instant.now();
+    // }
 
-    public void release() {
-        ensureActive();
-        this.status = LedgerReservationStatus.RELEASED;
-        this.releasedAt = Instant.now();
+    // public void release() {
+    //     ensureActive();
+    //     this.status = LedgerReservationStatus.RELEASED;
+    //     this.releasedAt = Instant.now();
+    // }
+
+    public void consume() {
+
+    if (status != LedgerReservationStatus.ACTIVE) {
+        throw new IllegalStateException(
+                "Only active reservations can be consumed"
+        );
     }
+    ensureActive();
+    this.status = LedgerReservationStatus.CONSUMED;
+    this.consumedAt = Instant.now();
+}
+
+public void release() {
+
+    if (status != LedgerReservationStatus.ACTIVE) {
+        throw new IllegalStateException(
+                "Only active reservations can be released"
+        );
+    }
+    ensureActive();
+    this.status = LedgerReservationStatus.RELEASED;
+    this.releasedAt = Instant.now();
+}
 
     public void expire(Instant now) {
         ensureActive();

@@ -2,14 +2,18 @@ package com.stranger.payment.ledger.application;
 
 import java.time.Instant;
 import java.util.UUID;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import com.fasterxml.jackson.databind.ObjectMapper;
+
+import tools.jackson.databind.ObjectMapper;
+
 import com.stranger.payment.account.infrastructure.presistence.OutboxEventEntity;
 import com.stranger.payment.account.infrastructure.presistence.repository.OutboxEventRepository;
 import com.stranger.payment.ledger.api.response.LedgerPostedEvent;
 import com.stranger.payment.ledger.infrastructure.persistence.LedgerTransactionEntity;
+
 @Service
 public class LedgerOutboxService {
 
@@ -21,7 +25,6 @@ public class LedgerOutboxService {
     public LedgerOutboxService(
             OutboxEventRepository outboxRepository,
             ObjectMapper objectMapper) {
-
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
     }

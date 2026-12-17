@@ -6,6 +6,9 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.stranger.payment.reconciliation.infrastructure.enums.ReconciliationApprovalStatus;
+import com.stranger.payment.reconciliation.infrastructure.enums.ReconciliationApprovalType;
+
 @Entity
 @Table(name = "reconciliation_approvals", indexes = {
         @Index(name = "idx_recon_approval_status", columnList = "status, created_at")

@@ -1,3 +1,4 @@
+package com.stranger.payment.customer.api;
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;

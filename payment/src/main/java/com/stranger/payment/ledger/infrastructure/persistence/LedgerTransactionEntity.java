@@ -19,8 +19,10 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -89,6 +91,9 @@ public class LedgerTransactionEntity {
     @Column(name = "failed_at")
     private Instant failedAt;
 
+    @Version
+    private Long version;
+
     protected LedgerTransactionEntity() {
     }
 
@@ -98,6 +103,15 @@ public class LedgerTransactionEntity {
 
         if (this.status == null) {
             this.status = LedgerTransactionStatus.PENDING;
+        }
+    }
+
+    @PreUpdate
+    public void validateUpdate() {
+
+        if (this.status == LedgerTransactionStatus.POSTED) {
+            throw new IllegalStateException(
+                    "Posted ledger transaction cannot be modified");
         }
     }
 

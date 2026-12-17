@@ -19,6 +19,8 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreRemove;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
@@ -61,6 +63,18 @@ public class LedgerEntryEntity {
     private Instant createdAt;
 
     protected LedgerEntryEntity() {
+    }
+
+    @PreUpdate
+    public void preventUpdate() {
+        throw new IllegalStateException(
+                "Posted ledger entries cannot be modified");
+    }
+
+    @PreRemove
+    public void preventDelete() {
+        throw new IllegalStateException(
+                "Ledger entries cannot be deleted");
     }
 
     @PrePersist

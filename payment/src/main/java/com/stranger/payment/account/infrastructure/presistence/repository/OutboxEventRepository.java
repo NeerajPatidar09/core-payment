@@ -9,42 +9,60 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import com.stranger.payment.account.infrastructure.presistence.OutboxEventEntity;
-import com.stranger.payment.account.infrastructure.presistence.enums.OutboxStatus;
 
 import jakarta.persistence.LockModeType;
 
-public interface OutboxEventRepository extends JpaRepository<OutboxEventEntity, Long> {
+import com.stranger.payment.account.infrastructure.presistence.OutboxEventEntity;
+import com.stranger.payment.account.infrastructure.presistence.enums.OutboxStatus;
 
-        Optional<OutboxEventEntity> findByEventId(String eventId);
+public interface OutboxEventRepository
+        extends JpaRepository<OutboxEventEntity, Long> {
 
-        List<OutboxEventEntity> findByStatusOrderByCreatedAtAsc(OutboxStatus status);
+    Optional<OutboxEventEntity> findByEventId(String eventId);
 
-        List<OutboxEventEntity> findByStatusAndNextAttemptAtLessThanEqualOrderByCreatedAtAsc(OutboxStatus status,
-                        Instant currentTime, Pageable pageable);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT e
+            FROM OutboxEventEntity e
+            WHERE e.eventId = :eventId
+            """)
+    Optional<OutboxEventEntity> findByEventIdForUpdate(
+            @Param("eventId") String eventId);
 
-        List<OutboxEventEntity> findByStatusAndLockedUntilLessThanEqual(OutboxStatus status, Instant currentTime);
+    List<OutboxEventEntity> findByStatusOrderByCreatedAtAsc(
+            OutboxStatus status);
 
-        List<OutboxEventEntity> findByStatusAndLockedUntilIsNull(OutboxStatus status);
+    List<OutboxEventEntity>
+            findByStatusAndNextAttemptAtLessThanEqualOrderByCreatedAtAsc(
+                    OutboxStatus status,
+                    Instant currentTime,
+                    Pageable pageable);
 
-        long countByStatus(OutboxStatus status);
+    List<OutboxEventEntity> findByStatusAndLockedUntilLessThanEqual(
+            OutboxStatus status,
+            Instant currentTime);
 
-        /**
-         * Claim available events using MySQL 8 row locking.
-         *
-         * Must execute inside a transaction.
-         * SKIP LOCKED allows concurrent publishers to claim different rows.
-         */
-        @Lock(LockModeType.PESSIMISTIC_WRITE)
-        @Query(value = """
-                        SELECT * FROM outbox_events WHERE (status = 'PENDING' AND next_attempt_at <= :currentTime)OR (status = 'IN_PROGRESS' AND locked_until <= :currentTime)
-                        ORDER BY created_at ASC, id ASC LIMIT :batchSize FOR UPDATE SKIP LOCKED
-                        """, nativeQuery = true)
-        List<OutboxEventEntity> claimableEvents(@Param("currentTime") Instant currentTime,
-                        @Param("batchSize") int batchSize);
+    List<OutboxEventEntity> findByStatusAndLockedUntilIsNull(
+            OutboxStatus status);
 
-        /**
-         * Retrieve failed events for operational investigation.
-         */
-        List<OutboxEventEntity> findByStatusOrderByCreatedAtDesc(OutboxStatus status);
+    long countByStatus(OutboxStatus status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(value = """
+            SELECT *
+            FROM outbox_events
+            WHERE
+                (status = 'PENDING' AND next_attempt_at <= :currentTime)
+                OR
+                (status = 'IN_PROGRESS' AND locked_until <= :currentTime)
+            ORDER BY created_at ASC, id ASC
+            LIMIT :batchSize
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    List<OutboxEventEntity> claimableEvents(
+            @Param("currentTime") Instant currentTime,
+            @Param("batchSize") int batchSize);
+
+    List<OutboxEventEntity> findByStatusOrderByCreatedAtDesc(
+            OutboxStatus status);
 }

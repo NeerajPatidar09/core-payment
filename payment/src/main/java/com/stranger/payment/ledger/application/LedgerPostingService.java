@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerAccoun
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerAccountType;
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerEntryType;
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerReservationStatus;
+import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerTransactionStatus;
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerTransactionType;
 import com.stranger.payment.ledger.infrastructure.persistence.repository.LedgerAccountRepository;
 import com.stranger.payment.ledger.infrastructure.persistence.repository.LedgerEntryRepository;
@@ -44,12 +46,18 @@ public class LedgerPostingService {
         private final AccountBalanceProjectionRepository balanceProjectionRepository;
         private final LedgerReservationRepository reservationRepository;
         private final LedgerOutboxService ledgerOutboxService;
+        private final LedgerIntegrityValidator integrityValidator;
+        private final LedgerPostingValidator postingValidator;
+
+        // public LedgerPostingService(LedgerPostingValidator postingValidator) {
+        // this.postingValidator = postingValidator;
+        // }
 
         @Transactional
         public LedgerPostingResult post(LedgerPostingCommand command) {
-
+                integrityValidator.validate(command);
                 validateCommand(command);
-
+                postingValidator.validate(command);
                 // 1. Idempotency check
                 var existing = ledgerTransactionRepository
                                 .findByPostingIdempotencyKey(command.postingIdempotencyKey());
@@ -106,9 +114,9 @@ public class LedgerPostingService {
                                         .findByAccountIdForUpdate(account.getId())
                                         .orElseThrow(() -> new IllegalStateException(
                                                         "Balance projection missing for account: "
-                                                                        + account.getAccountRef()));
+                                                                        + account.getLedgerAccountRef()));
 
-                        projections.put(account.getAccountRef(), projection);
+                        projections.put(account.getLedgerAccountRef(), projection);
                 }
 
                 // 4. Validate transaction-specific account relationships
@@ -129,9 +137,10 @@ public class LedgerPostingService {
                 }
                 if (reservation != null) {
 
-                        LedgerAccountEntity reservedAccount = reservation.getAccount();
+                        LedgerAccountEntity reservedAccount = reservation.getLedgerAccount();
 
-                        AccountBalanceProjectionEntity projection = projections.get(reservedAccount.getAccountRef());
+                        AccountBalanceProjectionEntity projection = projections
+                                        .get(reservedAccount.getLedgerAccountRef());
 
                         projection.consumeReservation(reservation.getAmount());
 
@@ -162,19 +171,18 @@ public class LedgerPostingService {
                         AccountBalanceProjectionEntity projection = projections.get(
                                         line.ledgerAccountRef());
 
+                        String entryRef = "LE-" + UUID.randomUUID();
+
                         LedgerEntryEntity entry = LedgerEntryEntity.create(
+                                        entryRef,
                                         transaction,
                                         account,
                                         line.entryType(),
-                                        line.amount(),
-                                        command.currency());
+                                        line.amount());
 
                         entries.add(entry);
 
-                        projection.applyPostedEntry(
-                                        line.entryType(),
-                                        line.amount(),
-                                        account.getNormalBalance());
+                        projection.applyPostedEntry(entry);
                 }
 
                 // 7. Persist entries
@@ -185,21 +193,20 @@ public class LedgerPostingService {
 
                         if (account.isCustomerWallet()) {
 
-                                AccountBalanceProjectionEntity projection = projections.get(account.getAccountRef());
+                                AccountBalanceProjectionEntity projection = projections
+                                                .get(account.getLedgerAccountRef());
 
                                 if (projection.getAvailableBalance()
                                                 .compareTo(BigDecimal.ZERO) < 0) {
 
                                         throw new IllegalStateException(
                                                         "Insufficient available wallet balance: "
-                                                                        + account.getAccountRef());
+                                                                        + account.getLedgerAccountRef());
                                 }
                         }
                 }
 
                 // 9. Mark transaction posted
-                transaction.markPosted(Instant.now());
-                ledgerTransactionRepository.save(transaction);
                 transaction.markPosted();
                 ledgerTransactionRepository.save(transaction);
                 ledgerOutboxService.createLedgerPostedEvent(transaction);
@@ -249,7 +256,12 @@ public class LedgerPostingService {
                         LedgerTransactionEntity existing,
                         LedgerPostingCommand command) {
 
-                if (!existing.getAmount().equals(command.amount())
+                if (existing.getStatus() != LedgerTransactionStatus.POSTED) {
+                        throw new IllegalStateException(
+                                        "Existing idempotent transaction is not posted");
+                }
+
+                if (existing.getAmount().compareTo(command.amount()) != 0
                                 || !existing.getCurrency().equals(command.currency())
                                 || !existing.getPaymentRef().equals(command.paymentRef())
                                 || existing.getTransactionType() != command.transactionType()) {
@@ -258,11 +270,39 @@ public class LedgerPostingService {
                                         "Idempotency key was already used with different transaction data");
                 }
 
-                /*
-                 * IMPORTANT:
-                 * Also compare the original persisted ledger entries with the
-                 * incoming posting lines. Header comparison alone is insufficient.
-                 */
+                var persistedEntries = ledgerEntryRepository
+                                .findByLedgerTransaction_Id(existing.getId());
+
+                if (persistedEntries.size() != command.entries().size()) {
+                        throw new IllegalStateException(
+                                        "Idempotency key was reused with different ledger entries");
+                }
+
+                var expected = command.entries().stream()
+                                .sorted(java.util.Comparator.comparing(
+                                                LedgerPostingLine::ledgerAccountRef))
+                                .toList();
+
+                var actual = persistedEntries.stream()
+                                .sorted(java.util.Comparator.comparing(
+                                                entry -> entry.getLedgerAccount().getLedgerAccountRef()))
+                                .toList();
+
+                for (int i = 0; i < expected.size(); i++) {
+
+                        var expectedLine = expected.get(i);
+                        var actualEntry = actual.get(i);
+
+                        if (!expectedLine.ledgerAccountRef().equals(
+                                        actualEntry.getLedgerAccount().getLedgerAccountRef())
+                                        || expectedLine.entryType() != actualEntry.getEntryType()
+                                        || expectedLine.amount().compareTo(
+                                                        actualEntry.getAmount()) != 0) {
+
+                                throw new IllegalStateException(
+                                                "Idempotency key was reused with different ledger entries");
+                        }
+                }
         }
 
         private void validateAccountRelationships(
@@ -305,7 +345,7 @@ public class LedgerPostingService {
                                                         "Sender and receiver wallets must be different");
                                 }
 
-                                if (!debits.get(0).amount().equals(credits.get(0).amount())) {
+                                if (debits.get(0).amount().compareTo(credits.get(0).amount()) != 0) {
                                         throw new IllegalArgumentException(
                                                         "Wallet transfer debit and credit amounts must match");
                                 }
@@ -387,7 +427,7 @@ public class LedgerPostingService {
                         boolean replayed) {
 
                 return new LedgerPostingResult(
-                                transaction.getTransactionRef(),
+                                transaction.getLedgerTransactionRef(),
                                 transaction.getPaymentRef(),
                                 transaction.getStatus(),
                                 transaction.getAmount(),
@@ -446,12 +486,12 @@ public class LedgerPostingService {
 
                 LedgerAccountEntity debitAccount = accounts.get(debitLine.ledgerAccountRef());
 
-                if (!reservation.getAccount().getId().equals(debitAccount.getId())) {
+                if (!reservation.getLedgerAccount().getId().equals(debitAccount.getId())) {
                         throw new IllegalArgumentException(
                                         "Reservation does not belong to the withdrawal wallet");
                 }
 
-                AccountBalanceProjectionEntity projection = projections.get(debitAccount.getAccountRef());
+                AccountBalanceProjectionEntity projection = projections.get(debitAccount.getLedgerAccountRef());
 
                 if (projection.getReservedBalance().compareTo(reservation.getAmount()) < 0) {
                         throw new IllegalStateException(
@@ -459,5 +499,30 @@ public class LedgerPostingService {
                 }
 
                 return reservation;
+        }
+
+        private void validateLoadedAccounts(LedgerPostingCommand command, Map<String, LedgerAccountEntity> accounts) {
+                for (LedgerPostingLine line : command.entries()) {
+
+                        LedgerAccountEntity account = accounts.get(line.ledgerAccountRef());
+
+                        if (account == null) {
+                                throw new IllegalArgumentException(
+                                                "Ledger account not found: "
+                                                                + line.ledgerAccountRef());
+                        }
+
+                        if (account.getStatus() != LedgerAccountStatus.ACTIVE) {
+                                throw new IllegalStateException(
+                                                "Ledger account is not active: "
+                                                                + line.ledgerAccountRef());
+                        }
+
+                        if (!account.getCurrency().equals(command.currency())) {
+                                throw new IllegalArgumentException(
+                                                "Ledger account currency mismatch: "
+                                                                + line.ledgerAccountRef());
+                        }
+                }
         }
 }

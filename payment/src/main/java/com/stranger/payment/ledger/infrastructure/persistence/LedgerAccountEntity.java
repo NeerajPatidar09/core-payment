@@ -170,4 +170,8 @@ public class LedgerAccountEntity {
     public Instant getUpdatedAt() {
         return updatedAt;
     }
+
+    public boolean isCustomerWallet() {
+        return true;
+    }
 }

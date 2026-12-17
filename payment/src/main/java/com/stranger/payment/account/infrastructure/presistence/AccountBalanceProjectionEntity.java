@@ -90,6 +90,34 @@ public class AccountBalanceProjectionEntity {
         this.updatedAt = Instant.now();
     }
 
+    private void validateBalanceIntegrity() {
+
+    if (postedBalance == null || reservedBalance == null) {
+        throw new IllegalStateException(
+                "Wallet balance values cannot be null"
+        );
+    }
+
+    if (reservedBalance.compareTo(BigDecimal.ZERO) < 0) {
+        throw new IllegalStateException(
+                "Reserved balance cannot be negative"
+        );
+    }
+
+    if (ledgerAccount.getAccountType() == LedgerAccountType.CUSTOMER_WALLET
+            && postedBalance.compareTo(BigDecimal.ZERO) < 0) {
+        throw new IllegalStateException(
+                "Customer wallet posted balance cannot be negative"
+        );
+    }
+
+    if (reservedBalance.compareTo(postedBalance) > 0) {
+        throw new IllegalStateException(
+                "Reserved balance cannot exceed posted balance"
+        );
+    }
+}
+
     /**
      * Apply a posted ledger entry to this projection.
      *
@@ -170,9 +198,9 @@ public class AccountBalanceProjectionEntity {
     }
 
     public BigDecimal getAvailableBalance() {
-        return this.postedBalance.subtract(
-                this.reservedBalance);
-    }
+        validateBalanceIntegrity();
+    return this.postedBalance.subtract(this.reservedBalance);
+}
 
     private void validatePositiveAmount(BigDecimal amount) {
 
