@@ -105,4 +105,14 @@ public interface LedgerEntryRepository
                         @Param("currency") String currency,
                         @Param("postedStatus") LedgerTransactionStatus postedStatus);
 
+    @Query("""
+    SELECT COALESCE(SUM(e.amount), 0)
+    FROM LedgerEntryEntity e
+    WHERE e.ledgerTransaction.id = :transactionId
+      AND e.entryType = :entryType
+    """)
+BigDecimal sumAmountByTransactionAndEntryType(
+        @Param("transactionId") Long transactionId,
+        @Param("entryType") LedgerEntryType entryType
+);
 }

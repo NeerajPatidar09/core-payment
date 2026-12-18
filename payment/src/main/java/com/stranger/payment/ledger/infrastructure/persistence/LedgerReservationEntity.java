@@ -95,6 +95,8 @@ public class LedgerReservationEntity {
         this.updatedAt = Instant.now();
     }
 
+    
+
     public static LedgerReservationEntity create(
             String reservationRef,
             String idempotencyKey,

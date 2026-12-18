@@ -3,18 +3,21 @@ package com.stranger.payment.ledger.application;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stranger.payment.account.infrastructure.presistence.AccountBalanceProjectionEntity;
 import com.stranger.payment.account.infrastructure.presistence.repository.AccountBalanceProjectionRepository;
+import com.stranger.payment.ledger.application.command.ReserveFundsCommand;
 import com.stranger.payment.ledger.infrastructure.persistence.LedgerAccountEntity;
 import com.stranger.payment.ledger.infrastructure.persistence.LedgerReservationEntity;
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerAccountStatus;
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerReservationStatus;
 import com.stranger.payment.ledger.infrastructure.persistence.repository.LedgerAccountRepository;
 import com.stranger.payment.ledger.infrastructure.persistence.repository.LedgerReservationRepository;
+import com.stranger.payment.payment.infrastructure.persistence.PaymentEntity;
 
 @Service
 public class LedgerReservationService {
@@ -22,15 +25,17 @@ public class LedgerReservationService {
     private final LedgerAccountRepository ledgerAccountRepository;
     private final AccountBalanceProjectionRepository balanceRepository;
     private final LedgerReservationRepository reservationRepository;
+    private final ReservationIdempotencyService idempotencyService;
 
     public LedgerReservationService(
             LedgerAccountRepository ledgerAccountRepository,
             AccountBalanceProjectionRepository balanceRepository,
-            LedgerReservationRepository reservationRepository) {
+            LedgerReservationRepository reservationRepository,ReservationIdempotencyService idempotencyService) {
 
         this.ledgerAccountRepository = ledgerAccountRepository;
         this.balanceRepository = balanceRepository;
         this.reservationRepository = reservationRepository;
+        this.idempotencyService=idempotencyService;
     }
 
     /**
@@ -113,6 +118,76 @@ public class LedgerReservationService {
 
         return reservation.getReservationRef();
     }
+
+
+@Transactional
+public LedgerReservationEntity reserveFunds(ReserveFundsCommand command) {
+
+    // 1. Validate expiry
+    if (!command.expiresAt().isAfter(Instant.now())) {
+        throw new IllegalArgumentException(
+                "Reservation expiry must be in the future."
+        );
+    }
+
+    // 2. Lock the ledger account
+    LedgerAccountEntity account = ledgerAccountRepository
+            .findByRefForUpdate(command.accountRef())
+            .orElseThrow(() ->
+                    new IllegalArgumentException("Ledger account not found."));
+
+    // 3. Lock the balance projection
+    AccountBalanceProjectionEntity projection =
+            balanceRepository
+                    .findByAccountIdForUpdate(account.getId())
+                    .orElseThrow(() ->
+                            new IllegalStateException(
+                                    "Wallet balance projection not found."));
+
+    // 4. Check idempotency
+    var existing = reservationRepository
+            .findByIdempotencyKey(command.idempotencyKey());
+
+    if (existing.isPresent()) {
+        return idempotencyService.validateAndReturnExisting(
+                existing.get(), command);
+    }
+
+    // 5. Validate wallet
+    if (account.getStatus() != LedgerAccountStatus.ACTIVE) {
+        throw new IllegalStateException("Wallet account is not active.");
+    }
+
+    if (!account.getCurrency().equals(command.currency())) {
+        throw new IllegalArgumentException("Currency mismatch.");
+    }
+
+    // 6. Check available balance
+    if (projection.getAvailableBalance()
+            .compareTo(command.amount()) < 0) {
+        throw new IllegalStateException("Insufficient available balance.");
+    }
+
+    // 7. Reserve funds
+    projection.reserve(command.amount());
+
+    LedgerReservationEntity reservation =
+            LedgerReservationEntity.create(
+                    UUID.randomUUID().toString(),
+                    command.idempotencyKey(),
+                    account,
+                    command.paymentRef(),
+                    command.amount(),
+                    command.currency(),
+                    command.expiresAt()
+            );
+
+    reservationRepository.save(reservation);
+    balanceRepository.save(projection);
+
+    return reservation;
+}
+
 
     /**
      * Release funds only after the payment outcome has been
@@ -223,5 +298,10 @@ public class LedgerReservationService {
             throw new IllegalStateException(
                     "Reservation already exists but is no longer active");
         }
+    }
+
+    public Object reserveForPayment(PaymentEntity payment) {
+        // TODO Auto-generated method stub
+        throw new UnsupportedOperationException("Unimplemented method 'reserveForPayment'");
     }
 }

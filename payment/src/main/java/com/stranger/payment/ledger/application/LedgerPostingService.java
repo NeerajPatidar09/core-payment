@@ -501,27 +501,25 @@ public class LedgerPostingService {
                 return reservation;
         }
 
-        private void validateLoadedAccounts(LedgerPostingCommand command, Map<String, LedgerAccountEntity> accounts) {
+        private void validateLoadedAccounts(LedgerPostingCommand command,Map<String, LedgerAccountEntity> accounts) {
+
                 for (LedgerPostingLine line : command.entries()) {
 
                         LedgerAccountEntity account = accounts.get(line.ledgerAccountRef());
 
                         if (account == null) {
                                 throw new IllegalArgumentException(
-                                                "Ledger account not found: "
-                                                                + line.ledgerAccountRef());
+                                                "Ledger account not found: " + line.ledgerAccountRef());
                         }
 
                         if (account.getStatus() != LedgerAccountStatus.ACTIVE) {
                                 throw new IllegalStateException(
-                                                "Ledger account is not active: "
-                                                                + line.ledgerAccountRef());
+                                                "Ledger account is not active.");
                         }
 
                         if (!account.getCurrency().equals(command.currency())) {
                                 throw new IllegalArgumentException(
-                                                "Ledger account currency mismatch: "
-                                                                + line.ledgerAccountRef());
+                                                "Ledger account currency mismatch.");
                         }
                 }
         }
