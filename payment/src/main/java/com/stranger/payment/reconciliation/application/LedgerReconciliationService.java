@@ -2,6 +2,7 @@ package com.stranger.payment.reconciliation.application;
 
 import com.stranger.payment.account.infrastructure.presistence.AccountBalanceProjectionEntity;
 import com.stranger.payment.account.infrastructure.presistence.repository.AccountBalanceProjectionRepository;
+import com.stranger.payment.ledger.application.BalanceProjectionIntegrityValidator;
 import com.stranger.payment.ledger.infrastructure.persistence.LedgerAccountEntity;
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerEntryType;
 import com.stranger.payment.ledger.infrastructure.persistence.enums.LedgerTransactionStatus;
@@ -23,14 +24,16 @@ public class LedgerReconciliationService {
         private final LedgerAccountRepository accountRepository;
         private final LedgerEntryRepository entryRepository;
         private final AccountBalanceProjectionRepository projectionRepository;
+        private final BalanceProjectionIntegrityValidator balanceProjectionIntegrityValidator;
 
         public LedgerReconciliationService(
                         LedgerAccountRepository accountRepository,
                         LedgerEntryRepository entryRepository,
-                        AccountBalanceProjectionRepository projectionRepository) {
+                        AccountBalanceProjectionRepository projectionRepository,BalanceProjectionIntegrityValidator balanceProjectionIntegrityValidator) {
                 this.accountRepository = accountRepository;
                 this.entryRepository = entryRepository;
                 this.projectionRepository = projectionRepository;
+                this.balanceProjectionIntegrityValidator = balanceProjectionIntegrityValidator;
         }
 
         @Transactional(readOnly = true)
@@ -71,6 +74,8 @@ public class LedgerReconciliationService {
                 AccountBalanceProjectionEntity projection = projectionRepository
                                 .findByLedgerAccount_Id(account.getId())
                                 .orElse(null);
+
+                balanceProjectionIntegrityValidator.validate(projection);
 
                 if (projection == null) {
                         return new AccountReconciliationResult(
