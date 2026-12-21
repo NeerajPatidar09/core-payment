@@ -12,7 +12,7 @@ import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClient
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 
 @Configuration
-@Profile("!test")
+@Profile("dev")
 public class FtsOAuth2ClientConfig {
 
     @Bean

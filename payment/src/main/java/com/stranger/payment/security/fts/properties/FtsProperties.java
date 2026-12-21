@@ -8,6 +8,7 @@ public class FtsProperties {
 
     private String baseUrl;
     private String customerLookupPath;
+    private String customerOtpDeliveryPath;
 
     private Duration connectTimeout = Duration.ofSeconds(3);
     private Duration readTimeout = Duration.ofSeconds(5);
@@ -26,6 +27,14 @@ public class FtsProperties {
 
     public void setCustomerLookupPath(String customerLookupPath) {
         this.customerLookupPath = customerLookupPath;
+    }
+
+    public String getCustomerOtpDeliveryPath() {
+        return customerOtpDeliveryPath;
+    }
+
+    public void setCustomerOtpDeliveryPath(String customerOtpDeliveryPath) {
+        this.customerOtpDeliveryPath = customerOtpDeliveryPath;
     }
 
     public Duration getConnectTimeout() {
